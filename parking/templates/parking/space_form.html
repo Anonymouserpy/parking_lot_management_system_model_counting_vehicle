@@ -1,0 +1,35 @@
+{% extends "parking/manage_base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="subtitle">Fields marked * are required. The space uses the camera of its parking lot.</div>
+
+<div class="card" style="max-width:720px;">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="messages"><li class="error">{{ form.non_field_errors }}</li></div>
+        {% endif %}
+
+        {% for field in form %}
+        <div class="form-row">
+            <label for="{{ field.id_for_label }}">
+                {{ field.label }}{% if field.field.required %} *{% endif %}
+            </label>
+            {{ field }}
+            {{ field.errors }}
+            {% if field.help_text %}
+            <div class="helptext">{{ field.help_text }}</div>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        <div class="form-actions">
+            <button type="submit" class="btn primary">Save Parking Space</button>
+            <a class="btn" href="{% url 'manage_spaces' %}">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

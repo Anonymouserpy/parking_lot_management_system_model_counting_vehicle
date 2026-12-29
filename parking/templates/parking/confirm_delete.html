@@ -1,0 +1,17 @@
+{% extends "parking/manage_base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="card" style="max-width:620px;">
+    <p style="font-size:15px; line-height:1.5;">{{ message }}</p>
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-actions">
+            <button type="submit" class="btn danger">Yes, Delete</button>
+            <a class="btn" href="{% url cancel_url %}">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

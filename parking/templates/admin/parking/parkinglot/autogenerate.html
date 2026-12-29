@@ -1,0 +1,44 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label='parking' %}">Parking</a>
+    &rsaquo; <a href="{% url 'admin:parking_parkinglot_changelist' %}">Parking Lots</a>
+    &rsaquo; <a href="{% url 'admin:parking_parkinglot_change' lot.pk %}">{{ lot.name }}</a>
+    &rsaquo; Auto-generate slots
+</div>
+{% endblock %}
+
+{% block content %}
+<h1>Auto-generate slots for "{{ lot.name }}"</h1>
+<p>
+    Slots that already exist for the same row and column are kept.
+    Labels look like A1, A2, B1, B2.
+</p>
+<form method="post">
+    {% csrf_token %}
+    <fieldset class="module aligned">
+        <div class="form-row">
+            <label>Rows:</label>
+            <input type="number" name="rows" value="{{ rows }}" min="1" max="20" required>
+        </div>
+        <div class="form-row">
+            <label>Columns per row:</label>
+            <input type="number" name="columns" value="{{ columns }}" min="1" max="30" required>
+        </div>
+        <div class="form-row">
+            <label>Start row number:</label>
+            <input type="number" name="start_row" value="{{ start_row }}" min="1" required>
+        </div>
+        <div class="form-row">
+            <label>Start column index:</label>
+            <input type="number" name="start_column" value="{{ start_column }}" min="1" required>
+        </div>
+    </fieldset>
+    <div class="submit-row">
+        <input type="submit" value="Generate slots" class="default">
+        <a href="{% url 'admin:parking_parkinglot_change' lot.pk %}" class="button cancel-link">Cancel</a>
+    </div>
+</form>
+{% endblock %}

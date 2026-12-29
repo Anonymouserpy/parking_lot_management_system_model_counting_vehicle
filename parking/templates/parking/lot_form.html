@@ -1,0 +1,46 @@
+{% extends "parking/manage_base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="subtitle">Fields marked * are required.</div>
+
+<div class="card" style="max-width:640px;">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="messages"><li class="error">{{ form.non_field_errors }}</li></div>
+        {% endif %}
+
+        <div class="form-row">
+            <label for="{{ form.name.id_for_label }}">Name *</label>
+            {{ form.name }}
+            {{ form.name.errors }}
+            <div class="helptext">Must be unique.</div>
+        </div>
+        <div class="form-row">
+            <label for="{{ form.location.id_for_label }}">Location</label>
+            {{ form.location }}
+            {{ form.location.errors }}
+        </div>
+        <div class="form-row">
+            <label for="{{ form.camera_source.id_for_label }}">Camera Source</label>
+            {{ form.camera_source }}
+            {{ form.camera_source.errors }}
+            <div class="helptext">{{ form.camera_source.help_text }}</div>
+        </div>
+        <div class="form-row">
+            <label for="{{ form.total_spaces.id_for_label }}">Total Spaces *</label>
+            {{ form.total_spaces }}
+            {{ form.total_spaces.errors }}
+            <div class="helptext">{{ form.total_spaces.help_text }}</div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn primary">Save Parking Lot</button>
+            <a class="btn" href="{% url 'manage_lots' %}">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

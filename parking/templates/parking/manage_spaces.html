@@ -1,0 +1,183 @@
+{% extends "parking/manage_base.html" %}
+
+{% block title %}Manage Parking Spaces{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+<style>
+    .stat {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.15);
+        color: var(--muted);
+        border: 1px solid var(--border);
+    }
+    .stat.info {
+        background: var(--blue-soft);
+        color: #93c5fd;
+        border-color: rgba(59, 130, 246, 0.4);
+    }
+    .table-wrap.report-table-wrap {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: auto;
+        max-height: 560px;
+    }
+    .report-table-wrap table { min-width: 640px; }
+    .report-table-wrap thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--card-soft);
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+    }
+    .report-table-wrap tbody tr:last-child td { border-bottom: none; }
+    .report-table-wrap td.num, .report-table-wrap th.num { text-align: right; }
+    .table-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+    }
+    .per-page {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        color: var(--muted);
+    }
+    .per-page select {
+        width: auto;
+        min-width: 70px;
+        padding: 5px 8px;
+        font-size: 12.5px;
+        border-radius: 8px;
+    }
+    .pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+    }
+    .pager .range, .table-toolbar .range { font-size: 12px; color: var(--muted); }
+    .pager .range b, .table-toolbar .range b { color: var(--text); }
+    .pager .controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .pager .page-label {
+        font-size: 12.5px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    .pager .btn[aria-disabled="true"] {
+        opacity: 0.4;
+        pointer-events: none;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Manage Parking Spaces <span class="stat info">Showing {{ pagination.start_index }}–{{ pagination.end_index }} of {{ pagination.total }}</span></h1>
+<div class="subtitle">View, add, edit, and delete parking spaces.</div>
+
+<div class="card">
+    <div class="toolbar">
+        <form method="get" action="{% url 'manage_spaces' %}">
+            <input type="hidden" name="per_page" value="{{ pagination.per_page }}">
+            <select name="lot" style="width:auto; min-width:180px;">
+                <option value="">All lots</option>
+                {% for lot in lots %}
+                <option value="{{ lot.pk }}" {% if lot_filter == lot.pk|stringformat:"s" %}selected{% endif %}>{{ lot.name }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="q" value="{{ search }}" placeholder="Search space, label, ID" style="width:200px;">
+            <button type="submit" class="btn">Filter</button>
+        </form>
+        <a class="btn primary" href="{% url 'space_create' %}{% if selected_lot %}?lot={{ selected_lot.pk }}{% endif %}">+ Add Parking Space</a>
+    </div>
+
+    <div class="table-toolbar">
+        <form method="get" action="{% url 'manage_spaces' %}" class="per-page">
+            <input type="hidden" name="lot" value="{{ lot_filter }}">
+            <input type="hidden" name="q" value="{{ search }}">
+            <label for="spaces-per-page">Rows per page</label>
+            <select id="spaces-per-page" name="per_page" onchange="this.form.submit()">
+                {% for choice in pagination.per_page_choices %}
+                <option value="{{ choice }}" {% if pagination.per_page == choice %}selected{% endif %}>{{ choice }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        <span class="range">
+            {% if selected_lot %}<b>{{ selected_lot.name }}</b>{% else %}<b>All lots</b>{% endif %}
+            {% if search %}&nbsp;·&nbsp; search: <b>{{ search }}</b>{% endif %}
+        </span>
+    </div>
+
+    <div class="table-wrap report-table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Lot</th>
+                    <th>Label</th>
+                    <th>Name</th>
+                    <th class="num">Row</th>
+                    <th class="num">Col</th>
+                    <th>Active</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for space in spaces %}
+                <tr>
+                    <td>{{ space.lot.name|default:"-" }}</td>
+                    <td><b>{{ space.slot_label|default:"-" }}</b></td>
+                    <td>{{ space.space_name }}</td>
+                    <td class="num">{{ space.row_number }}</td>
+                    <td class="num">{{ space.column_index }}</td>
+                    <td>
+                        <span class="badge {% if space.is_active %}badge-on{% else %}badge-off{% endif %}">
+                            {% if space.is_active %}ACTIVE{% else %}INACTIVE{% endif %}
+                        </span>
+                    </td>
+                    <td>
+                        <div class="actions">
+                            <a class="btn small" href="{% url 'space_edit' space.space_id %}">Edit</a>
+                            <a class="btn small danger" href="{% url 'space_delete' space.space_id %}">Delete</a>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="empty">No parking spaces found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if pagination.total %}
+    <div class="pager">
+        <span class="range">
+            Showing <b>{{ pagination.start_index }}–{{ pagination.end_index }}</b>
+            of <b>{{ pagination.total }}</b> space{{ pagination.total|pluralize }}
+        </span>
+        <div class="controls">
+            <a class="btn small" href="?{% if pagination.prev_query %}{{ pagination.prev_query }}{% endif %}"
+               {% if not pagination.has_prev %}aria-disabled="true" tabindex="-1"{% endif %}>Previous</a>
+            <span class="page-label">Page {{ pagination.page }} of {{ pagination.total_pages }}</span>
+            <a class="btn small" href="?{% if pagination.next_query %}{{ pagination.next_query }}{% endif %}"
+               {% if not pagination.has_next %}aria-disabled="true" tabindex="-1"{% endif %}>Next</a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

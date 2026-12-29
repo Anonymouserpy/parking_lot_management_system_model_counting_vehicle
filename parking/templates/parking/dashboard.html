@@ -1,0 +1,1064 @@
+{% extends "parking/base.html" %}
+
+{% block title %}Dashboard — Smart Parking Management System{% endblock %}
+
+{% block extra_head %}
+<style>
+    .kpi-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+    .kpi {
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        position: relative;
+        overflow: hidden;
+    }
+    .kpi::after {
+        content: "";
+        position: absolute;
+        left: 0; top: 0; bottom: 0;
+        width: 4px;
+        background: var(--blue);
+        opacity: 0.85;
+    }
+    .kpi.green::after { background: var(--green); }
+    .kpi.red::after { background: var(--red); }
+    .kpi.amber::after { background: var(--amber); }
+    .kpi .kpi-label {
+        font-size: 11.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        font-weight: 700;
+    }
+    .kpi .kpi-value {
+        font-size: 30px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+    }
+    .kpi.green .kpi-value { color: var(--green); }
+    .kpi.red .kpi-value { color: var(--red); }
+    .kpi .kpi-sub { font-size: 12px; color: var(--muted); }
+
+    .section-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 0 0 12px;
+    }
+    .section-title h2 { margin: 0; font-size: 16px; letter-spacing: -0.01em; }
+    .section-title .hint { font-size: 12px; color: var(--muted); }
+
+    .lot-selector {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 12px;
+        margin-bottom: 24px;
+    }
+    .lot-card {
+        display: block;
+        text-decoration: none;
+        background: var(--card);
+        border: 2px solid var(--border);
+        border-radius: var(--radius);
+        padding: 14px 16px;
+        transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+        box-shadow: var(--shadow);
+    }
+    .lot-card:hover { transform: translateY(-2px); border-color: #475569; }
+    .lot-card.available { border-color: rgba(34, 197, 94, 0.75); }
+    .lot-card.full { border-color: rgba(239, 68, 68, 0.85); }
+    .lot-card.selected {
+        background: linear-gradient(180deg, rgba(34, 197, 94, 0.12), var(--card));
+        box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35), var(--shadow);
+    }
+    .lot-card.full.selected {
+        background: linear-gradient(180deg, rgba(239, 68, 68, 0.12), var(--card));
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35), var(--shadow);
+    }
+    .lot-card .lot-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .lot-card .name { font-weight: 700; font-size: 15px; }
+    .lot-card .state-dot {
+        width: 9px; height: 9px; border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.15);
+        flex: none;
+    }
+    .lot-card.full .state-dot {
+        background: var(--red);
+        box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.15);
+    }
+    .lot-card .where { color: var(--muted); font-size: 12px; margin-top: 3px; min-height: 15px; }
+    .lot-card .counts {
+        display: flex;
+        gap: 10px;
+        margin-top: 12px;
+        font-size: 12px;
+        color: var(--muted);
+    }
+    .lot-card .counts b { font-size: 14px; }
+    .lot-card .counts .free { color: var(--green); }
+    .lot-card .counts .busy { color: var(--red); }
+    .lot-card .counts .total { color: var(--text); }
+
+    .main-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr);
+        gap: 18px;
+        align-items: start;
+        margin-bottom: 22px;
+    }
+    .panel { padding: 18px 20px 20px; }
+    .panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+    }
+    .panel-head h2 {
+        margin: 0;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .live-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.15);
+        color: var(--muted);
+        border: 1px solid var(--border);
+    }
+    .live-indicator .dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: var(--muted);
+    }
+    .live-indicator.online {
+        background: var(--green-soft);
+        border-color: rgba(34, 197, 94, 0.4);
+        color: #86efac;
+    }
+    .live-indicator.online .dot { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.6s infinite; }
+    .live-indicator.offline {
+        background: var(--red-soft);
+        border-color: rgba(239, 68, 68, 0.4);
+        color: #fca5a5;
+    }
+    .live-indicator.offline .dot { background: var(--red); }
+    .live-indicator.lowlight {
+        background: rgba(245, 158, 11, 0.12);
+        border-color: rgba(245, 158, 11, 0.4);
+        color: #fcd34d;
+    }
+    .live-indicator.yellow-on {
+        background: rgba(234, 179, 8, 0.15);
+        border-color: rgba(234, 179, 8, 0.45);
+        color: #fde047;
+    }
+    .live-indicator[hidden] { display: none; }
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.35; }
+    }
+    .cam-url {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        word-break: break-all;
+    }
+    .cam-url code {
+        background: var(--bg-deep);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 2px 7px;
+        color: #cbd5e1;
+    }
+    .camera-frame {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        background: #020617;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    .camera-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+        background: #020617;
+    }
+    .camera-frame.offline img { visibility: hidden; }
+    .camera-frame.dark img { visibility: hidden; }
+    .camera-placeholder {
+        position: absolute;
+        inset: 0;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 20px;
+        gap: 6px;
+        background:
+            radial-gradient(circle at 50% 30%, rgba(239, 68, 68, 0.12), transparent 60%),
+            #0b1220;
+    }
+    .camera-frame.offline .camera-placeholder { display: flex; }
+    .camera-frame.dark .camera-placeholder.placeholder-dark { display: flex; }
+    .camera-frame.dark .camera-placeholder.placeholder-offline { display: none; }
+    .camera-placeholder .cam-icon {
+        width: 46px; height: 46px;
+        border-radius: 12px;
+        display: flex; align-items: center; justify-content: center;
+        background: var(--red-soft);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        color: #fca5a5;
+        margin-bottom: 4px;
+    }
+    .camera-placeholder .ph-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: #fecaca;
+    }
+    .camera-placeholder .ph-src {
+        font-size: 12px;
+        color: #cbd5e1;
+        background: rgba(15, 23, 42, 0.8);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 4px 9px;
+        word-break: break-all;
+        max-width: 100%;
+    }
+    .camera-placeholder .ph-tip {
+        font-size: 12px;
+        color: var(--muted);
+        max-width: 360px;
+        line-height: 1.45;
+    }
+    .camera-foot {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+        font-size: 12px;
+        color: var(--muted);
+    }
+    .legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .legend i {
+        width: 10px; height: 10px; border-radius: 3px; display: inline-block;
+    }
+    .legend .lg-yellow { background: #eab308; }
+    .legend .lg-red { background: #ef4444; }
+
+    .stat {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.15);
+        color: var(--muted);
+        border: 1px solid var(--border);
+    }
+    .stat.info {
+        background: var(--blue-soft);
+        color: #93c5fd;
+        border-color: rgba(59, 130, 246, 0.4);
+    }
+
+    /* Capacity summary card */
+    .capacity-panel { padding: 18px 20px 20px; }
+    .capacity-panel .cap-lot {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 2px;
+    }
+    .capacity-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+    }
+    .capacity-badge.available {
+        background: var(--green-soft);
+        color: #86efac;
+        border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+    .capacity-badge.full {
+        background: var(--red-soft);
+        color: #fca5a5;
+        border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+    .capacity-badge.over {
+        background: #dc2626;
+        color: #ffffff;
+        border: 1px solid #fca5a5;
+        animation: pulse 1.2s infinite;
+    }
+    .capacity-numbers {
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.25;
+        margin: 4px 0 14px;
+    }
+    .capacity-numbers .sep { color: var(--muted); font-weight: 600; }
+    .capacity-numbers .occ { color: var(--red); }
+    .capacity-numbers .avail { color: var(--green); }
+    .capacity-bar-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 8px;
+    }
+    .capacity-track {
+        flex: 1;
+        height: 12px;
+        border-radius: 999px;
+        background: #334155;
+        overflow: hidden;
+    }
+    .capacity-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, #22c55e, #ef4444);
+        border-radius: 999px;
+        transition: width 0.35s ease;
+    }
+    .capacity-fill.over { background: #dc2626; }
+    .capacity-pct {
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--muted);
+        min-width: 42px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+    .capacity-pills-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 16px 0 8px;
+    }
+    .capacity-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .cap-pill {
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        border: 1px solid transparent;
+        font-size: 10px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-variant-numeric: tabular-nums;
+    }
+    .cap-pill.vacant {
+        background: rgba(34, 197, 94, 0.22);
+        border-color: #22c55e;
+        color: #bbf7d0;
+    }
+    .cap-pill.occupied {
+        background: rgba(239, 68, 68, 0.26);
+        border-color: #ef4444;
+        color: #fecaca;
+    }
+    .cap-pill.over {
+        background: #dc2626;
+        border-color: #fca5a5;
+        color: #ffffff;
+    }
+    .capacity-note {
+        margin-top: 10px;
+        font-size: 11.5px;
+        color: var(--muted);
+        line-height: 1.4;
+    }
+
+    .history-card { padding: 18px 20px 14px; }
+    .table-wrap.report-table-wrap {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: auto;
+        max-height: 560px;
+    }
+    .report-table-wrap table { min-width: 640px; }
+    .report-table-wrap thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--card-soft);
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+    }
+    .report-table-wrap tbody tr:last-child td { border-bottom: none; }
+    .report-table-wrap td.num, .report-table-wrap th.num { text-align: right; }
+    .report-table-wrap td.mono {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        color: var(--muted);
+    }
+    .table-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+    }
+    .per-page {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        color: var(--muted);
+    }
+    .per-page select {
+        width: auto;
+        min-width: 70px;
+        padding: 5px 8px;
+        font-size: 12.5px;
+        border-radius: 8px;
+    }
+    .pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+    }
+    .pager .range { font-size: 12px; color: var(--muted); }
+    .pager .range b { color: var(--text); }
+    .pager .controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .pager .page-label {
+        font-size: 12.5px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    .pager .btn[aria-disabled="true"] {
+        opacity: 0.4;
+        pointer-events: none;
+    }
+    .updated-foot {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 14px;
+    }
+
+    @media (max-width: 1100px) {
+        .main-grid { grid-template-columns: 1fr; }
+        .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+        .kpi-row { grid-template-columns: 1fr; }
+        .panel, .capacity-panel, .history-card { padding: 14px; }
+        .capacity-numbers { font-size: 21px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if lot_cards %}
+<div class="kpi-row">
+    <div class="card kpi">
+        <span class="kpi-label">Total Slots</span>
+        <span class="kpi-value" data-kpi="total">{{ totals.total }}</span>
+        <span class="kpi-sub">Across {{ lot_cards|length }} parking lot{{ lot_cards|length|pluralize }}</span>
+    </div>
+    <div class="card kpi green">
+        <span class="kpi-label">Available</span>
+        <span class="kpi-value" data-kpi="available">{{ totals.available }}</span>
+        <span class="kpi-sub">Slots ready for parking</span>
+    </div>
+    <div class="card kpi red">
+        <span class="kpi-label">Occupied</span>
+        <span class="kpi-value" data-kpi="occupied">{{ totals.occupied }}</span>
+        <span class="kpi-sub">Slots currently in use</span>
+    </div>
+    <div class="card kpi amber">
+        <span class="kpi-label">Cameras</span>
+        <span class="kpi-value" data-kpi="cameras">{{ camera_count }}</span>
+        <span class="kpi-sub">Configured camera stream{{ camera_count|pluralize }}</span>
+    </div>
+</div>
+
+<div class="section-title">
+    <h2>Parking Lots</h2>
+    <span class="hint">Select a lot to monitor its live camera and capacity</span>
+</div>
+<div class="lot-selector">
+    {% for card in lot_cards %}
+    <a class="lot-card {% if card.available > 0 %}available{% else %}full{% endif %} {% if card.selected %}selected{% endif %}"
+       href="{% url 'lot_detail' card.id %}"
+       data-lot-id="{{ card.id }}"
+       data-total="{{ card.total }}"
+       data-available="{{ card.available }}">
+        <div class="lot-head">
+            <span class="name">{{ card.name }}</span>
+            <span class="state-dot" title="{% if card.available > 0 %}Spaces available{% else %}Lot full{% endif %}"></span>
+        </div>
+        <div class="where">{{ card.location|default:"No location set" }}</div>
+        <div class="counts">
+            <span>Free <b class="free" data-card="available">{{ card.available }}</b></span>
+            <span>Busy <b class="busy" data-card="occupied">{{ card.occupied }}</b></span>
+            <span>Total <b class="total">{{ card.total }}</b></span>
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if selected_lot %}
+<div class="main-grid">
+    <!-- Live camera (wide) -->
+    <section class="card panel">
+        <div class="panel-head">
+            <h2>
+                Live Camera Detection
+                <span class="stat">{{ selected_lot.name }}</span>
+            </h2>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="live-indicator" id="cam-fps" title="Camera frames per second">0 FPS</span>
+                <span class="live-indicator lowlight" id="cam-lowlight" title="The camera image is extremely dark" hidden>Low light</span>
+                <span class="live-indicator" id="cam-yellow" title="Vehicle detection status">Vehicles: ...</span>
+                <span class="live-indicator" id="cam-status" title="Camera stream status">
+                    <span class="dot"></span>
+                    <span id="cam-status-text">Connecting...</span>
+                </span>
+            </div>
+        </div>
+        <div class="cam-url">
+            <span>Camera source:</span>
+            <code id="cam-source">{{ selected_lot.camera_source|default:"Not configured" }}</code>
+        </div>
+
+        <div class="camera-frame" id="camera-frame">
+            <img id="camera-img"
+                 src="{% url 'lot_camera' selected_lot.pk %}"
+                 alt="Live camera detection for {{ selected_lot.name }}">
+            <div class="camera-placeholder placeholder-offline" id="camera-placeholder">
+                <div class="cam-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M15 10l4.55-2.28A1 1 0 0 1 21 8.6v6.8a1 1 0 0 1-1.45.88L15 14"/>
+                        <rect x="3" y="7" width="12" height="10" rx="2"/>
+                        <line x1="3" y1="3" x2="21" y2="21"/>
+                    </svg>
+                </div>
+                <div class="ph-title">Camera Offline</div>
+                <div class="ph-src" id="ph-source">{{ selected_lot.camera_source|default:"No camera source configured" }}</div>
+                <div class="ph-tip">
+                    Ensure IP Webcam is running on the phone and both devices are on the same Wi-Fi.
+                </div>
+                <button type="button" class="btn small" id="cam-retry" style="margin-top:8px;">
+                    Retry / Refresh Stream
+                </button>
+            </div>
+            <div class="camera-placeholder placeholder-dark" aria-live="polite">
+                <div class="cam-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                    </svg>
+                </div>
+                <div class="ph-title">Camera dark / blocked — check lens or lighting</div>
+                <div class="ph-tip">Vehicles are not counted while the frame is black.</div>
+            </div>
+        </div>
+
+        <div class="camera-foot">
+            <div class="legend">
+                <span><i class="lg-yellow"></i> Detected vehicle</span>
+                <span><i class="lg-red"></i> Over capacity vehicle</span>
+            </div>
+            <span>Detection count is smoothed over ~0.4 seconds.</span>
+        </div>
+    </section>
+
+    <!-- Capacity summary -->
+    <section class="card capacity-panel lot" data-lot="{{ selected_lot.name }}" data-lot-id="{{ selected_lot.pk }}">
+        <div class="panel-head" style="margin-bottom:8px;">
+            <div>
+                <h2>Capacity Summary</h2>
+                <div class="cap-lot">{{ selected_lot.name }}{% if selected_lot.location %} · {{ selected_lot.location }}{% endif %}</div>
+            </div>
+            <span class="capacity-badge {% if capacity.over_capacity %}over{% elif capacity.available > 0 %}available{% else %}full{% endif %}" id="capacity-badge">
+                {% if capacity.over_capacity %}OVER CAPACITY{% elif capacity.available > 0 %}Spaces Available{% else %}Lot Full{% endif %}
+            </span>
+        </div>
+
+        <div class="capacity-numbers" id="capacity-numbers">
+            <span class="occ">Occupied {{ capacity.occupied }}</span>
+            <span class="sep">/</span>
+            Total {{ capacity.total }}
+            <span class="sep">·</span>
+            <span class="avail">Available {{ capacity.available }}</span>
+        </div>
+
+        <div class="capacity-bar-row">
+            <div class="capacity-track">
+                <div class="capacity-fill{% if capacity.over_capacity %} over{% endif %}" id="capacity-fill" style="width: {{ capacity.percent }}%;"></div>
+            </div>
+            <span class="capacity-pct" id="capacity-pct">{{ capacity.percent }}%</span>
+        </div>
+
+        <div class="capacity-pills-label">Capacity</div>
+        <div class="capacity-pills" id="capacity-pills">
+            {% for pill in capacity_pills %}
+            <span class="cap-pill {% if capacity.over_capacity %}over{% elif pill.occupied %}occupied{% else %}vacant{% endif %}">{{ pill.number }}</span>
+            {% empty %}
+            <span class="capacity-note">Set Total Spaces for this lot in Manage Lots.</span>
+            {% endfor %}
+        </div>
+        <div class="capacity-note">
+            Pills show capacity only (first occupied count red, remaining green). They do not map to physical parking spaces.
+        </div>
+    </section>
+</div>
+
+<div class="card history-card">
+    <div class="panel-head">
+        <h2>
+            Recent Changes <span class="stat">{{ selected_lot.name }}</span>
+            <span class="stat info" id="history-count">Showing {{ history|slice:":20"|length }} of {{ history|length }}</span>
+        </h2>
+        <span class="hint">Newest changes first</span>
+    </div>
+
+    <div class="table-toolbar no-print">
+        <div class="per-page">
+            <label for="history-per-page">Rows per page</label>
+            <select id="history-per-page">
+                <option value="10">10</option>
+                <option value="20" selected>20</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="table-wrap report-table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Lot</th>
+                    <th class="num">Occupied</th>
+                    <th class="num">Available</th>
+                    <th class="num">Confidence</th>
+                    <th>Time</th>
+                </tr>
+            </thead>
+            <tbody id="history-body">
+                {% for log in history|slice:":20" %}
+                <tr>
+                    <td>{{ log.lot_name }}</td>
+                    <td class="num"><b>{{ log.occupied_count }}</b></td>
+                    <td class="num">{{ log.available_count }}</td>
+                    <td class="num">{% if log.confidence_pct is not None %}{{ log.confidence_pct }}%{% else %}-{% endif %}</td>
+                    <td class="mono"><time data-local-time="{{ log.detected_at_iso }}">{{ log.detected_at }}</time></td>
+                </tr>
+                {% empty %}
+                <tr class="history-empty">
+                    <td colspan="5" class="empty">No recent changes for this lot.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="pager no-print" id="history-pager" {% if not history %}style="display:none"{% endif %}>
+        <span class="range" id="history-range">Showing <b>{{ history|slice:":20"|length }}</b> of <b>{{ history|length }}</b></span>
+        <div class="controls">
+            <button type="button" class="btn small" id="history-prev" aria-disabled="true">Previous</button>
+            <span class="page-label" id="history-page-label">Page 1 of 1</span>
+            <button type="button" class="btn small" id="history-next" aria-disabled="true">Next</button>
+        </div>
+    </div>
+
+    <div class="updated-foot">
+        <span>Capacity auto-refreshes every 1.5 seconds without reloading the camera.</span>
+        <span>Last updated: <b id="last-updated">--:--:--</b></span>
+    </div>
+</div>
+{{ history|json_script:"initial-history" }}
+{% else %}
+<div class="card panel">
+    <p class="empty">No parking lots configured. Add a parking lot from Django Admin.</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var REFRESH_MS = 1000;
+    var CAMERA_CHECK_MS = 1000;
+    var STATUS_URL = "{% if selected_lot %}{% url 'api_lot_status' selected_lot.pk %}{% endif %}";
+    var CAMERA_STATUS_URL = "{% if selected_lot %}{% url 'api_lot_camera_status' selected_lot.pk %}{% endif %}";
+    var CAMERA_SRC_BASE = "{% if selected_lot %}{% url 'lot_camera' selected_lot.pk %}{% endif %}";
+
+    function fmtLocal(iso) {
+        if (!iso) return '-';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return iso;
+        return d.toLocaleString(undefined, {
+            year: 'numeric', month: 'short', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+    }
+
+    function updateClockTimes(root) {
+        (root || document).querySelectorAll('[data-local-time]').forEach(function (el) {
+            var iso = el.getAttribute('data-local-time');
+            if (iso) el.textContent = fmtLocal(iso);
+        });
+    }
+    updateClockTimes();
+
+    // ----- Camera status + retry -----
+    var camFrame = document.getElementById('camera-frame');
+    var camImg = document.getElementById('camera-img');
+    var camStatus = document.getElementById('cam-status');
+    var camStatusText = document.getElementById('cam-status-text');
+    var camRetry = document.getElementById('cam-retry');
+    var camFps = document.getElementById('cam-fps');
+    var camLowlight = document.getElementById('cam-lowlight');
+    var camYellow = document.getElementById('cam-yellow');
+
+    function setYellowState(detected, count, occupied, available) {
+        if (!camYellow) return;
+        camYellow.classList.toggle('yellow-on', !!detected);
+        camYellow.textContent = 'Vehicles: ' + (Number(count) || 0) + ' detected · Occupied ' +
+            (Number(occupied) || 0) + ' · Available ' + (Number(available) || 0);
+    }
+
+    function setFps(value) {
+        if (!camFps) return;
+        camFps.textContent = (Number(value) || 0).toFixed(1) + ' FPS';
+    }
+
+    function setCameraState(state) {
+        if (!camFrame || !camStatus) return;
+        camStatus.classList.remove('online', 'offline');
+        if (state === 'online') {
+            camStatus.classList.add('online');
+            camStatusText.textContent = 'Streaming';
+            camFrame.classList.remove('offline');
+        } else if (state === 'offline') {
+            camStatus.classList.add('offline');
+            camStatusText.textContent = 'Offline';
+            camFrame.classList.add('offline');
+            camFrame.classList.remove('dark');
+            setFps(0);
+            if (camLowlight) camLowlight.hidden = true;
+        } else {
+            camStatusText.textContent = 'Connecting...';
+            camFrame.classList.remove('offline', 'dark');
+            setFps(0);
+            if (camLowlight) camLowlight.hidden = true;
+        }
+    }
+
+    function setDarkState(isDark) {
+        if (!camFrame) return;
+        camFrame.classList.toggle('dark', !!isDark);
+        if (isDark) camFrame.classList.remove('offline');
+        if (camLowlight) camLowlight.hidden = !isDark;
+    }
+
+    var camCheckTimer = null;
+    function checkCamera() {
+        if (!CAMERA_STATUS_URL) return;
+        fetch(CAMERA_STATUS_URL, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (data) {
+                if (!data) return;
+                setCameraState(data.online ? 'online' : 'offline');
+                setFps(data.online ? data.fps : 0);
+                setDarkState(data.online && data.low_light);
+                setYellowState(data.online && !data.low_light && data.detected_count > 0,
+                    data.detected_count, data.occupied_count, data.available_count);
+            })
+            .catch(function () { setCameraState('offline'); });
+    }
+
+    if (camRetry && camImg) {
+        camRetry.addEventListener('click', function () {
+            setCameraState('connecting');
+            camImg.src = CAMERA_SRC_BASE + '?t=' + Date.now();
+            if (camCheckTimer) clearTimeout(camCheckTimer);
+            camCheckTimer = setTimeout(checkCamera, 1500);
+        });
+    }
+    if (camImg) {
+        camImg.addEventListener('error', function () { setCameraState('offline'); });
+        camImg.addEventListener('load', function () {
+            // A loaded frame only proves bytes arrived; the status API confirms it is live.
+            checkCamera();
+        });
+    }
+    if (CAMERA_STATUS_URL) {
+        checkCamera();
+        setInterval(checkCamera, CAMERA_CHECK_MS);
+    }
+
+    // ----- Live capacity / KPI updates -----
+    if (!STATUS_URL) return;
+    var lotEl = document.querySelector('.lot[data-lot-id]');
+
+    function esc(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    // ----- Recent Changes pagination (client-side over live history) -----
+    var historyAll = [];
+    var historyPage = 1;
+    var historyPerPage = 20;
+    var historyBody = document.getElementById('history-body');
+    var historyCountEl = document.getElementById('history-count');
+    var historyPager = document.getElementById('history-pager');
+    var historyRangeEl = document.getElementById('history-range');
+    var historyPageLabel = document.getElementById('history-page-label');
+    var historyPrev = document.getElementById('history-prev');
+    var historyNext = document.getElementById('history-next');
+    var historyPerPageSelect = document.getElementById('history-per-page');
+
+    function drawHistory() {
+        if (!historyBody) return;
+        var total = historyAll.length;
+        var totalPages = Math.max(1, Math.ceil(total / historyPerPage));
+        historyPage = Math.max(1, Math.min(historyPage, totalPages));
+        var start = (historyPage - 1) * historyPerPage;
+        var end = Math.min(start + historyPerPage, total);
+        var rows = historyAll.slice(start, end);
+
+        if (historyCountEl) {
+            historyCountEl.textContent = total
+                ? 'Showing ' + (start + 1) + '–' + end + ' of ' + total
+                : 'Showing 0 of 0';
+        }
+        if (historyPager) historyPager.style.display = total ? '' : 'none';
+        if (historyRangeEl) {
+            historyRangeEl.innerHTML = 'Showing <b>' + (total ? (start + 1) + '–' + end : '0') +
+                '</b> of <b>' + total + '</b> change' + (total === 1 ? '' : 's');
+        }
+        if (historyPageLabel) {
+            historyPageLabel.textContent = 'Page ' + historyPage + ' of ' + totalPages;
+        }
+        if (historyPrev) {
+            historyPrev.setAttribute('aria-disabled', historyPage > 1 ? 'false' : 'true');
+        }
+        if (historyNext) {
+            historyNext.setAttribute('aria-disabled', historyPage < totalPages ? 'false' : 'true');
+        }
+
+        if (!rows.length) {
+            historyBody.innerHTML = '<tr class="history-empty">' +
+                '<td colspan="5" class="empty">No recent changes for this lot.</td></tr>';
+            return;
+        }
+        historyBody.innerHTML = rows.map(function (log) {
+            var conf = (log.confidence_pct === null || log.confidence_pct === undefined)
+                ? '-' : log.confidence_pct + '%';
+            return '<tr>' +
+                '<td>' + esc(log.lot_name) + '</td>' +
+                '<td class="num"><b>' + esc(log.occupied_count) + '</b></td>' +
+                '<td class="num">' + esc(log.available_count) + '</td>' +
+                '<td class="num">' + esc(conf) + '</td>' +
+                '<td class="mono">' + esc(fmtLocal(log.detected_at)) + '</td>' +
+                '</tr>';
+        }).join('');
+    }
+
+    function renderHistory(history) {
+        historyAll = history || [];
+        drawHistory();
+    }
+
+    var initialHistoryEl = document.getElementById('initial-history');
+    if (initialHistoryEl) {
+        try {
+            historyAll = JSON.parse(initialHistoryEl.textContent) || [];
+        } catch (e) {
+            historyAll = [];
+        }
+        drawHistory();
+    }
+
+    if (historyPrev) {
+        historyPrev.addEventListener('click', function () {
+            if (historyPage > 1) {
+                historyPage -= 1;
+                drawHistory();
+            }
+        });
+    }
+    if (historyNext) {
+        historyNext.addEventListener('click', function () {
+            var totalPages = Math.max(1, Math.ceil(historyAll.length / historyPerPage));
+            if (historyPage < totalPages) {
+                historyPage += 1;
+                drawHistory();
+            }
+        });
+    }
+    if (historyPerPageSelect) {
+        historyPerPageSelect.addEventListener('change', function () {
+            var value = parseInt(historyPerPageSelect.value, 10);
+            historyPerPage = value > 0 ? value : 20;
+            historyPage = 1;
+            drawHistory();
+        });
+    }
+
+    function updateKpis() {
+        var total = 0, available = 0;
+        document.querySelectorAll('.lot-card[data-lot-id]').forEach(function (card) {
+            total += parseInt(card.getAttribute('data-total') || '0', 10);
+            available += parseInt(card.getAttribute('data-available') || '0', 10);
+        });
+        var totalEl = document.querySelector('[data-kpi="total"]');
+        var availEl = document.querySelector('[data-kpi="available"]');
+        var occEl = document.querySelector('[data-kpi="occupied"]');
+        if (totalEl) totalEl.textContent = total;
+        if (availEl) availEl.textContent = available;
+        if (occEl) occEl.textContent = total - available;
+    }
+
+    function renderCapacity(lot) {
+        if (!lotEl) return;
+        var total = Number(lot.total) || 0;
+        var occupied = Number(lot.occupied) || 0;
+        var available = Number(lot.available) || 0;
+        var percent = Number(lot.percent) || 0;
+
+        var numbersEl = document.getElementById('capacity-numbers');
+        if (numbersEl) {
+            numbersEl.innerHTML =
+                '<span class="occ">Occupied ' + occupied + '</span>' +
+                '<span class="sep"> / </span>Total ' + total +
+                '<span class="sep"> · </span>' +
+                '<span class="avail">Available ' + available + '</span>';
+        }
+        var over = !!lot.over_capacity || occupied > total;
+        var fill = document.getElementById('capacity-fill');
+        if (fill) {
+            fill.style.width = Math.max(0, Math.min(100, percent)) + '%';
+            fill.classList.toggle('over', over);
+        }
+        var pct = document.getElementById('capacity-pct');
+        if (pct) pct.textContent = (over ? 100 : percent) + '%';
+        var badge = document.getElementById('capacity-badge');
+        if (badge) {
+            if (over) {
+                badge.className = 'capacity-badge over';
+                badge.textContent = 'OVER CAPACITY';
+            } else {
+                var full = available <= 0;
+                badge.className = 'capacity-badge ' + (full ? 'full' : 'available');
+                badge.textContent = full ? 'Lot Full' : 'Spaces Available';
+            }
+        }
+        var pillsEl = document.getElementById('capacity-pills');
+        if (pillsEl) {
+            var html = '';
+            for (var i = 1; i <= total; i++) {
+                var pillClass = over ? 'over' : (i <= occupied ? 'occupied' : 'vacant');
+                html += '<span class="cap-pill ' + pillClass + '">' + i + '</span>';
+            }
+            pillsEl.innerHTML = html ||
+                '<span class="capacity-note">Set Total Spaces for this lot in Manage Lots.</span>';
+        }
+    }
+
+    function updateLotCard(lot) {
+        var card = document.querySelector('.lot-card[data-lot-id="' + lot.id + '"]');
+        if (!card) return;
+        card.setAttribute('data-total', lot.total);
+        card.setAttribute('data-available', lot.available);
+        var availEl = card.querySelector('[data-card="available"]');
+        var occEl = card.querySelector('[data-card="occupied"]');
+        if (availEl) availEl.textContent = lot.available;
+        if (occEl) occEl.textContent = lot.occupied;
+        card.classList.toggle('available', lot.available > 0);
+        card.classList.toggle('full', lot.available <= 0);
+    }
+
+    var lastOk = null;
+    function refresh() {
+        if (document.hidden) return;
+        fetch(STATUS_URL, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                var lot = data.lot;
+                if (!lot) return;
+                renderCapacity(lot);
+                updateLotCard(lot);
+                updateKpis();
+                if (data.history) renderHistory(data.history);
+                lastOk = new Date();
+                var lu = document.getElementById('last-updated');
+                if (lu) lu.textContent = lastOk.toLocaleTimeString();
+            })
+            .catch(function () { /* keep old state; next poll will retry */ });
+    }
+
+    setInterval(refresh, REFRESH_MS);
+})();
+</script>
+{% endblock %}

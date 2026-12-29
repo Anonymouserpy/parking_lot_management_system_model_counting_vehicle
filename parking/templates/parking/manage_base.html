@@ -1,0 +1,28 @@
+{% extends "parking/base.html" %}
+
+{% block extra_head %}
+<style>
+    .card { padding: 18px 20px 20px; margin-bottom: 20px; }
+    .card.form-card { padding: 24px; max-width: 760px; }
+    .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 14px;
+    }
+    .toolbar form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .object-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 10px;
+        border-radius: 9px;
+        background: var(--bg-deep);
+        border: 1px solid var(--border);
+        font-weight: 600;
+        font-size: 13.5px;
+    }
+</style>
+{% endblock %}

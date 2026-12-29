@@ -1,0 +1,44 @@
+{% extends "parking/manage_base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="subtitle">Admin role can manage lots, spaces, and users. Staff role can only monitor the dashboard.</div>
+
+<div class="card" style="max-width:680px;">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="messages"><li class="error">{{ form.non_field_errors }}</li></div>
+        {% endif %}
+
+        {% for field in form %}
+        {% if field.name != 'assigned_lots' %}
+        <div class="form-row">
+            <label for="{{ field.id_for_label }}">
+                {{ field.label }}{% if field.field.required %} *{% endif %}
+            </label>
+            {{ field }}
+            {{ field.errors }}
+            {% if field.help_text %}
+            <div class="helptext">{{ field.help_text }}</div>
+            {% endif %}
+        </div>
+        {% endif %}
+        {% endfor %}
+
+        <div class="form-row">
+            <label>{{ form.assigned_lots.label }}</label>
+            {{ form.assigned_lots }}
+            {{ form.assigned_lots.errors }}
+            <div class="helptext">{{ form.assigned_lots.help_text }}</div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn primary">Save User Account</button>
+            <a class="btn" href="{% url 'manage_users' %}">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
