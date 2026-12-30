@@ -39,7 +39,7 @@ CLASSES = [0, 1, 2, 3]  # Excavator, Motor, truck, car
 CUSTOM_CLASSES = CLASSES
 CONF_FLOOR = 0.22  # YOLO confidence floor for best.pt (per-class filter below)
 # Per-class confidence thresholds for best.pt, applied after YOLO.
-CLASS_CONF = {"Excavator": 0.55, "Motor": 0.50, "truck": 0.50, "car": 0.20}
+CLASS_CONF = {"Excavator": 0.55, "Motor": 0.60, "truck": 0.50, "car": 0.20}
 # Geometry/window post-classifier (shape only, no color rules; never drops boxes).
 GEOM_ENABLED = True  # Run geometry label rules per tracked box
 GEOM_MIN_BOX_DIM = 24  # Run geometry only when min(w, h) >= 24 px
@@ -1032,7 +1032,7 @@ def _geometry_postclassify(vehicle, frame):
     A confident YOLO label (conf >= GEOM_MAX_CONF) is never relabeled, so
     a clear 'car 0.76-0.89' stays 'car'.
     """
-    if not GEOM_ENABLED or frame is None:
+    if frame is None:
         return vehicle
     if str(vehicle.get("class_name") or "").lower() in ('excavator', 'motor'):
         return vehicle
@@ -1040,6 +1040,26 @@ def _geometry_postclassify(vehicle, frame):
         conf = float(vehicle.get("conf") or 0.0)
     except (TypeError, ValueError):
         conf = 0.0
+    # Truck fallback: a wide, low-confidence "truck" is a car.
+    # Real trucks (conf >= 0.90, or tall with aspect ratio < 1.2, like a
+    # monster truck or orange truck) keep the "truck" label.
+    if str(vehicle.get("class_name") or "").lower() == 'truck':
+        try:
+            tx1, ty1, tx2, ty2 = vehicle.get("box")
+            tw = abs(float(tx2) - float(tx1))
+            th = abs(float(ty2) - float(ty1))
+        except (TypeError, ValueError):
+            tw = th = 0.0
+        if th > 0 and conf < 0.90 and 1.2 <= (tw / th) <= 2.1:
+            updated = dict(vehicle)
+            updated["class_name"] = 'car'
+            if DEBUG:
+                print(f"[GEOM] truck fallback relabel truck -> car "
+                      f"conf={conf:.2f} aspect={tw / th:.2f} "
+                      f"box={vehicle.get('box')}")
+            return updated
+    if not GEOM_ENABLED:
+        return vehicle
     if conf >= GEOM_MAX_CONF:
         return vehicle
     new_class, _ = _classify_geometry(vehicle.get("box"), frame)
@@ -1369,8 +1389,73 @@ def _merge_split_back(vehicles):
     return singles + merged_out
 
 
+def _is_false_positive_box(vehicle, frame_w, frame_h, frame=None):
+    """Return True when a box must be dropped (flat Motor, oversized, wall).
+
+    Geometry only; no color rules.
+    - Motor: width/height > 2.2, or area > 15% of frame, or 0 wheels and
+      width/height > 1.8 (flat slipper / wall corner).
+    - Any class: area > 25% of frame.
+    - Right-wall region: cx > 0.72 * width and cy < 0.45 * height and
+      conf < 0.65.
+    """
+    if frame_w <= 0 or frame_h <= 0:
+        return False
+    try:
+        x1, y1, x2, y2 = vehicle.get("box")
+        bw = abs(float(x2) - float(x1))
+        bh = abs(float(y2) - float(y1))
+        conf = float(vehicle.get("conf") or 0.0)
+    except (TypeError, ValueError):
+        return False
+    if bw <= 0 or bh <= 0:
+        return False
+    frame_area = float(frame_w) * float(frame_h)
+    area_ratio = (bw * bh) / frame_area
+    cx = (float(x1) + float(x2)) / 2.0
+    cy = (float(y1) + float(y2)) / 2.0
+    if area_ratio > 0.25:
+        if DEBUG:
+            print(f"[BOX] drop oversized {vehicle.get('class_name')} "
+                  f"({conf:.2f}) area_ratio={area_ratio:.2f}")
+        return True
+    if (cx > float(frame_w) * 0.72 and cy < float(frame_h) * 0.45
+            and conf < 0.65):
+        if DEBUG:
+            print(f"[BOX] drop right-wall {vehicle.get('class_name')} "
+                  f"({conf:.2f}) cx={cx:.0f} cy={cy:.0f}")
+        return True
+    cls = str(vehicle.get("class_name") or "").lower()
+    if cls == 'motor':
+        aspect = bw / bh
+        if aspect > 2.2:
+            if DEBUG:
+                print(f"[BOX] drop flat Motor ({conf:.2f}) aspect={aspect:.2f}")
+            return True
+        if area_ratio > 0.15:
+            if DEBUG:
+                print(f"[BOX] drop big Motor ({conf:.2f}) "
+                      f"area_ratio={area_ratio:.2f}")
+            return True
+        if aspect > 1.8 and frame is not None:
+            try:
+                crop = frame[max(0, int(round(float(y1)))):max(0, int(round(float(y2)))),
+                             max(0, int(round(float(x1)))):max(0, int(round(float(x2))))]
+                gray = (cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+                        if crop.size else None)
+            except Exception:
+                gray = None
+            circles = _detect_wheel_circles_geo(gray) if gray is not None else []
+            if len(circles) == 0:
+                if DEBUG:
+                    print(f"[BOX] drop wheel-less Motor ({conf:.2f}) "
+                          f"aspect={aspect:.2f}")
+                return True
+    return False
+
+
 def _filter_vehicles(vehicles, frame_w, frame_h, frame=None):
-    """Drop tiny and low-confidence detections (no geometry rejection/relabel)."""
+    """Drop tiny, low-confidence and false-positive detections."""
     kept = []
     for vehicle in vehicles:
         try:
@@ -1405,9 +1490,8 @@ def _filter_vehicles(vehicles, frame_w, frame_h, frame=None):
                 print(f"[BOX] drop top-zone {vehicle.get('class_name')} "
                       f"({conf:.2f}) cy={cy:.0f} < {frame_h * TOP_ZONE_RATIO:.0f}")
             continue
-        # Keep every box that passes the confidence and area limits. Shape
-        # is never a reason to drop a box here, so a white SUV at the bottom
-        # or a wide car is not lost.
+        if _is_false_positive_box(vehicle, frame_w, frame_h, frame=frame):
+            continue
         kept.append(vehicle)
     return kept
 
@@ -1571,8 +1655,24 @@ class _CountDebouncer:
         # Wait for most of the window before deciding.
         if (now - self._samples[0][0]) < (self.window_seconds * 0.8):
             return self.stable, False
-        best = max(count for _, count in self._samples)
+        # Use the most common (mode) recent count instead of max(), so a
+        # single noisy high sample cannot make the count flicker. A tie
+        # keeps the current stable count.
+        frequencies = {}
+        for _, count in self._samples:
+            frequencies[count] = frequencies.get(count, 0) + 1
+        best = max(
+            frequencies,
+            key=lambda count: (frequencies[count],
+                               1 if count == self.stable else 0,
+                               count),
+        )
         if best == self.stable:
+            return self.stable, False
+        # The new count must lead the stable count by at least 2 samples,
+        # so a near-even oscillation (for example 8/9/8/9) holds still.
+        stable_freq = frequencies.get(self.stable, 0)
+        if frequencies[best] - stable_freq < 2:
             return self.stable, False
         recent_start = now - self.recent_seconds
         support = sum(
@@ -1649,10 +1749,13 @@ class _TemporalConfirmer:
                 "last_pass": current_pass,
                 "last_seen": now,
                 "missed": 0,
+                "det": det,
             })
             if count >= self.confirm_count:
                 confirmed.append(det)
         # Keep unseen entries for TEMPORAL_MISS_TOLERANCE missed passes.
+        # A missed pass does not reset the count, so a confirmed box stays
+        # confirmed until the tolerance runs out.
         for idx, entry in enumerate(self._entries):
             if idx in used:
                 continue
@@ -1661,6 +1764,14 @@ class _TemporalConfirmer:
                 kept = dict(entry)
                 kept["missed"] = missed
                 new_entries.append(kept)
+                if int(kept.get("count", 1)) >= self.confirm_count:
+                    confirmed.append(kept.get("det") or {
+                        "box": kept["box"],
+                        "center": kept.get("center"),
+                        "class_name": kept.get("class_name"),
+                        "conf": 0.0,
+                        "source": "yolo",
+                    })
         self._entries = new_entries
         return confirmed
 
@@ -2138,7 +2249,8 @@ class _LotStreamManager:
                 "online": self._online,
                 "low_light": self._low_light,
                 "fps": self._fps,
-                "vehicles": list(self._vehicles),
+                "vehicles": [v for v in self._vehicles
+                             if not v.get("retained")],
                 "detected_count": self._detected_count,
                 "occupied": self._occupied,
                 "total": self._total,
@@ -2429,6 +2541,10 @@ class _LotStreamManager:
                 # at high YOLO confidence, before tracking and counting.
                 # Then dedup again, so the relabel cannot leave two boxes.
                 vehicles = [_geometry_postclassify(v, work) for v in vehicles]
+                vehicles = [
+                    v for v in vehicles
+                    if not _is_false_positive_box(v, frame_w, frame_h, frame=work)
+                ]
                 vehicles = _deduplicate_vehicles(vehicles)
 
                 # Confirm each class in 2 consecutive YOLO passes, then
